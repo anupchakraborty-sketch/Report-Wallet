@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wallet Expense Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #181c26;
+    --card: #1e2235;
+    --border: #2a3050;
+    --accent1: #4f8ef7;
+    --accent2: #a78bfa;
+    --accent3: #34d399;
+    --accent4: #f59e0b;
+    --accent5: #f87171;
+    --text: #e2e8f0;
+    --muted: #8892a4;
+    --highlight: #2d3a5e;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* === UPLOAD SCREEN === */
+  #upload-screen {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; gap: 2rem; padding: 2rem;
+  }
+  .upload-logo { font-size: 2.8rem; font-weight: 800; letter-spacing: -1px; }
+  .upload-logo span { background: linear-gradient(135deg, var(--accent1), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .upload-tagline { color: var(--muted); font-size: 1.05rem; text-align: center; max-width: 460px; line-height: 1.6; }
+  .upload-zone {
+    border: 2px dashed var(--border); border-radius: 20px; padding: 3.5rem 4rem;
+    cursor: pointer; text-align: center; transition: all 0.3s;
+    background: var(--surface); max-width: 500px; width: 100%;
+  }
+  .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent1); background: var(--highlight); }
+  .upload-icon { font-size: 3.5rem; margin-bottom: 1rem; display: block; }
+  .upload-zone h3 { font-size: 1.2rem; margin-bottom: 0.5rem; }
+  .upload-zone p { color: var(--muted); font-size: 0.9rem; }
+  .upload-btn {
+    margin-top: 1.5rem; background: linear-gradient(135deg, var(--accent1), var(--accent2));
+    border: none; color: white; padding: 0.75rem 2.5rem; border-radius: 50px;
+    font-size: 1rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s;
+  }
+  .upload-btn:hover { opacity: 0.85; }
+  #file-input { display: none; }
+  .supported { color: var(--muted); font-size: 0.82rem; margin-top: 0.5rem; }
+
+  /* === DASHBOARD === */
+  #dashboard { display: none; }
+  .topbar {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 0.9rem 2rem; display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .topbar-brand { font-size: 1.2rem; font-weight: 700; display: flex; align-items: center; gap: 0.6rem; }
+  .topbar-brand .dot { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--accent1), var(--accent3)); }
+  .topbar-right { display: flex; align-items: center; gap: 1rem; }
+  .data-badge { background: var(--highlight); border: 1px solid var(--border); border-radius: 50px; padding: 0.3rem 1rem; font-size: 0.8rem; color: var(--muted); }
+  .refresh-btn {
+    background: linear-gradient(135deg, var(--accent1), var(--accent2)); border: none;
+    color: white; padding: 0.45rem 1.2rem; border-radius: 50px; font-size: 0.85rem;
+    font-weight: 600; cursor: pointer; transition: opacity 0.2s;
+  }
+  .refresh-btn:hover { opacity: 0.8; }
+
+  .main { padding: 1.8rem 2rem; max-width: 1600px; margin: 0 auto; }
+
+  /* === FILTERS === */
+  .filters-bar {
+    display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.8rem;
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 1rem 1.4rem; border-radius: 14px; align-items: center;
+  }
+  .filters-bar label { color: var(--muted); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+  .filter-group { display: flex; flex-direction: column; gap: 0.3rem; }
+  select {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 0.45rem 0.9rem; border-radius: 8px; font-size: 0.88rem; cursor: pointer;
+    min-width: 150px; outline: none; transition: border-color 0.2s;
+  }
+  select:focus { border-color: var(--accent1); }
+  .filter-sep { width: 1px; height: 40px; background: var(--border); margin: 0 0.2rem; }
+  .reset-filters {
+    background: transparent; border: 1px solid var(--border); color: var(--muted);
+    padding: 0.45rem 1rem; border-radius: 8px; font-size: 0.85rem; cursor: pointer;
+    transition: all 0.2s; margin-left: auto;
+  }
+  .reset-filters:hover { border-color: var(--accent5); color: var(--accent5); }
+
+  /* === KPI CARDS === */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2rem; margin-bottom: 1.8rem; }
+  .kpi-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 1.4rem 1.6rem; position: relative; overflow: hidden; transition: transform 0.2s;
+  }
+  .kpi-card:hover { transform: translateY(-2px); }
+  .kpi-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .kpi-card.c1::before { background: linear-gradient(90deg, var(--accent1), var(--accent2)); }
+  .kpi-card.c2::before { background: linear-gradient(90deg, var(--accent3), #06b6d4); }
+  .kpi-card.c3::before { background: linear-gradient(90deg, var(--accent4), #ef4444); }
+  .kpi-card.c4::before { background: linear-gradient(90deg, var(--accent5), var(--accent2)); }
+  .kpi-icon { font-size: 2rem; margin-bottom: 0.7rem; }
+  .kpi-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 0.4rem; }
+  .kpi-value { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.5px; line-height: 1; }
+  .kpi-card.c1 .kpi-value { background: linear-gradient(135deg, var(--accent1), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .kpi-card.c2 .kpi-value { background: linear-gradient(135deg, var(--accent3), #06b6d4); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .kpi-card.c3 .kpi-value { background: linear-gradient(135deg, var(--accent4), #ef4444); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .kpi-card.c4 .kpi-value { background: linear-gradient(135deg, var(--accent5), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .kpi-sub { font-size: 0.78rem; color: var(--muted); margin-top: 0.4rem; }
+
+  /* === INSIGHTS === */
+  .insights-box {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 1.4rem 1.8rem; margin-bottom: 1.8rem;
+  }
+  .section-title { font-size: 0.9rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+  .section-title::before { content: ''; display: inline-block; width: 3px; height: 14px; border-radius: 2px; background: linear-gradient(180deg, var(--accent1), var(--accent2)); }
+  .insights-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0.8rem; }
+  .insight-item {
+    display: flex; align-items: flex-start; gap: 0.7rem;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem 1rem;
+  }
+  .insight-icon { font-size: 1.3rem; flex-shrink: 0; }
+  .insight-text { font-size: 0.88rem; color: var(--text); line-height: 1.5; }
+  .insight-text strong { color: var(--accent1); }
+
+  /* === CHARTS === */
+  .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4rem; margin-bottom: 1.8rem; }
+  .charts-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.4rem; margin-bottom: 1.8rem; }
+  .chart-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.4rem 1.6rem;
+  }
+  .chart-title { font-size: 0.88rem; font-weight: 700; margin-bottom: 1.2rem; color: var(--text); display: flex; justify-content: space-between; align-items: center; }
+  .chart-badge { background: var(--highlight); border-radius: 20px; padding: 0.2rem 0.7rem; font-size: 0.75rem; color: var(--accent1); }
+  .chart-wrap { position: relative; height: 240px; }
+  .chart-wrap-tall { position: relative; height: 280px; }
+  .chart-wrap-wide { position: relative; height: 260px; }
+
+  /* === MONTHLY COMPARISON === */
+  .comparison-section { margin-bottom: 1.8rem; }
+  .comparison-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.4rem 1.6rem;
+  }
+
+  /* === TABLES === */
+  .tables-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.4rem; margin-bottom: 1.8rem; }
+  .table-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.2rem 1.4rem; overflow: hidden;
+  }
+  .tbl-wrap { overflow-y: auto; max-height: 320px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  th {
+    text-align: left; padding: 0.55rem 0.8rem; color: var(--muted); font-size: 0.75rem;
+    text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700;
+    position: sticky; top: 0; background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  td { padding: 0.55rem 0.8rem; border-bottom: 1px solid rgba(42,48,80,0.5); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--highlight); }
+  .td-right { text-align: right; }
+  .td-highlight { color: var(--accent3); font-weight: 700; }
+  .rank-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; font-size: 0.7rem; font-weight: 700; }
+  .rank-1 { background: linear-gradient(135deg, #f59e0b, #ef4444); color: white; }
+  .rank-2 { background: #334155; color: #94a3b8; }
+  .rank-3 { background: #1e293b; color: #64748b; }
+
+  /* === LOADING === */
+  #loading {
+    display: none; position: fixed; inset: 0; background: rgba(15,17,23,0.85);
+    z-index: 999; align-items: center; justify-content: center; flex-direction: column; gap: 1rem;
+  }
+  .spinner {
+    width: 48px; height: 48px; border: 3px solid var(--border);
+    border-top-color: var(--accent1); border-radius: 50%; animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading p { color: var(--muted); font-size: 0.95rem; }
+
+  /* === ANIMATIONS === */
+  .fade-in { animation: fadeIn 0.5s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* === SCROLLBAR === */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+
+  /* === RESPONSIVE === */
+  @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .charts-grid-3, .tables-grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 750px) { .kpi-grid, .charts-grid, .charts-grid-3, .tables-grid { grid-template-columns: 1fr; } .main { padding: 1rem; } }
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Processing your data…</p>
+</div>
+
+<!-- UPLOAD SCREEN -->
+<div id="upload-screen">
+  <div class="upload-logo">Wallet <span>Analytics</span></div>
+  <p class="upload-tagline">Upload your daily expense Excel file and get a live, interactive dashboard — updated automatically whenever you load a new file.</p>
+  <div class="upload-zone" id="drop-zone">
+    <span class="upload-icon">📊</span>
+    <h3>Drop your file here</h3>
+    <p>or click the button below to browse</p>
+    <button class="upload-btn" onclick="document.getElementById('file-input').click()">Choose File</button>
+    <p class="supported">Supports .xlsx, .xls, .csv</p>
+  </div>
+  <input type="file" id="file-input" accept=".xlsx,.xls,.csv">
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard">
+  <div class="topbar">
+    <div class="topbar-brand"><div class="dot"></div>Wallet Analytics</div>
+    <div class="topbar-right">
+      <span class="data-badge" id="file-name-badge">—</span>
+      <button class="refresh-btn" onclick="document.getElementById('file-input').click()">↑ New File</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- FILTERS -->
+    <div class="filters-bar">
+      <div class="filter-group"><label>Site</label><select id="f-site" onchange="applyFilters()"><option value="">All Sites</option></select></div>
+      <div class="filter-sep"></div>
+      <div class="filter-group"><label>Category</label><select id="f-cat" onchange="applyFilters()"><option value="">All Categories</option></select></div>
+      <div class="filter-sep"></div>
+      <div class="filter-group"><label>Month</label><select id="f-month" onchange="applyFilters()"><option value="">All Months</option></select></div>
+      <button class="reset-filters" onclick="resetFilters()">✕ Reset</button>
+    </div>
+
+    <!-- KPI CARDS -->
+    <div class="kpi-grid">
+      <div class="kpi-card c1 fade-in">
+        <div class="kpi-icon">💰</div>
+        <div class="kpi-label">Total Expense (Period)</div>
+        <div class="kpi-value" id="kpi-total">—</div>
+        <div class="kpi-sub" id="kpi-total-sub"></div>
+      </div>
+      <div class="kpi-card c2 fade-in">
+        <div class="kpi-icon">📅</div>
+        <div class="kpi-label">Last Transaction</div>
+        <div class="kpi-value" id="kpi-last-date">—</div>
+        <div class="kpi-sub" id="kpi-last-date-sub"></div>
+      </div>
+      <div class="kpi-card c3 fade-in">
+        <div class="kpi-icon">🔢</div>
+        <div class="kpi-label">Total Records</div>
+        <div class="kpi-value" id="kpi-records">—</div>
+        <div class="kpi-sub" id="kpi-records-sub"></div>
+      </div>
+      <div class="kpi-card c4 fade-in">
+        <div class="kpi-icon">🏆</div>
+        <div class="kpi-label">Top Category</div>
+        <div class="kpi-value" id="kpi-top-cat" style="font-size:1.1rem">—</div>
+        <div class="kpi-sub" id="kpi-top-cat-sub"></div>
+      </div>
+    </div>
+
+    <!-- INSIGHTS -->
+    <div class="insights-box fade-in">
+      <div class="section-title">⚡ Key Insights</div>
+      <div class="insights-grid" id="insights-grid"></div>
+    </div>
+
+    <!-- CHARTS ROW 1 -->
+    <div class="charts-grid">
+      <div class="chart-card fade-in">
+        <div class="chart-title">Site-wise Expense <span class="chart-badge">Bar</span></div>
+        <div class="chart-wrap-wide"><canvas id="chart-site"></canvas></div>
+      </div>
+      <div class="chart-card fade-in">
+        <div class="chart-title">Category-wise Expense <span class="chart-badge">Pie</span></div>
+        <div class="chart-wrap-wide"><canvas id="chart-cat"></canvas></div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW 2 -->
+    <div class="charts-grid">
+      <div class="chart-card fade-in">
+        <div class="chart-title">Daily Expense Trend <span class="chart-badge">Line</span></div>
+        <div class="chart-wrap-wide"><canvas id="chart-daily"></canvas></div>
+      </div>
+      <div class="chart-card fade-in">
+        <div class="chart-title">Monthly Summary <span class="chart-badge">Column</span></div>
+        <div class="chart-wrap-wide"><canvas id="chart-monthly"></canvas></div>
+      </div>
+    </div>
+
+    <!-- MONTHLY COMPARISON -->
+    <div class="comparison-section">
+      <div class="comparison-card fade-in">
+        <div class="section-title">📆 Monthly Comparison (Current vs Last 3 Months)</div>
+        <div class="chart-wrap-tall"><canvas id="chart-compare"></canvas></div>
+      </div>
+    </div>
+
+    <!-- TABLES -->
+    <div class="tables-grid">
+      <div class="table-card fade-in">
+        <div class="section-title">🏗 Site-wise Total</div>
+        <div class="tbl-wrap"><table id="tbl-site"><thead><tr><th>#</th><th>Site</th><th>Amount</th><th>%</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="table-card fade-in">
+        <div class="section-title">🏷 Category-wise Total</div>
+        <div class="tbl-wrap"><table id="tbl-cat"><thead><tr><th>#</th><th>Category</th><th>Amount</th><th>%</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="table-card fade-in">
+        <div class="section-title">🗓 Monthly Summary</div>
+        <div class="tbl-wrap"><table id="tbl-month"><thead><tr><th>Month</th><th>Records</th><th>Amount</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== STATE =====
+let rawData = [];
+let filteredData = [];
+let charts = {};
+let fileName = '';
+
+// ===== CHART COLORS =====
+const PALETTE = [
+  '#4f8ef7','#a78bfa','#34d399','#f59e0b','#f87171','#06b6d4',
+  '#ec4899','#84cc16','#fb923c','#e879f9','#38bdf8','#4ade80',
+  '#facc15','#ff6384','#c084fc','#67e8f9','#86efac','#fda4af'
+];
+
+const CHART_DEFAULTS = {
+  plugins: { legend: { labels: { color: '#8892a4', font: { size: 11 } } } },
+  scales: {
+    x: { ticks: { color: '#8892a4', font: { size: 10 } }, grid: { color: 'rgba(42,48,80,0.4)' } },
+    y: { ticks: { color: '#8892a4', font: { size: 10 }, callback: v => '₹' + formatNum(v) }, grid: { color: 'rgba(42,48,80,0.4)' } }
+  }
+};
+
+// ===== HELPERS =====
+function formatNum(n) {
+  if (n >= 1e7) return (n/1e7).toFixed(2) + 'Cr';
+  if (n >= 1e5) return (n/1e5).toFixed(2) + 'L';
+  if (n >= 1000) return (n/1000).toFixed(1) + 'K';
+  return n.toFixed(0);
+}
+function formatCurrency(n) { return '₹' + n.toLocaleString('en-IN', {minimumFractionDigits:0, maximumFractionDigits:0}); }
+function parseDate(str) {
+  if (!str) return null;
+  str = String(str).trim();
+  // Try DD/MM/YYYY
+  let m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (m) return new Date(+m[3], +m[2]-1, +m[1]);
+  // Try YYYY-MM-DD
+  m = str.match(/^(\d{4})[\/\-](\d{2})[\/\-](\d{2})$/);
+  if (m) return new Date(+m[1], +m[2]-1, +m[3]);
+  // Excel serial
+  if (!isNaN(str)) {
+    const d = new Date((+str - 25569) * 86400 * 1000);
+    if (!isNaN(d)) return d;
+  }
+  const d = new Date(str);
+  return isNaN(d) ? null : d;
+}
+function monthLabel(d) { return d.toLocaleString('default', {month:'short',year:'numeric'}); }
+function monthKey(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }
+function groupBy(arr, key, val) {
+  return arr.reduce((acc, r) => { const k = r[key]||'Unknown'; acc[k]=(acc[k]||0)+r[val]; return acc; }, {});
+}
+function showLoading(v) { document.getElementById('loading').style.display = v ? 'flex' : 'none'; }
+
+// ===== FILE HANDLING =====
+const fileInput = document.getElementById('file-input');
+const dropZone = document.getElementById('drop-zone');
+
+fileInput.addEventListener('change', e => { if(e.target.files[0]) loadFile(e.target.files[0]); });
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+
+function loadFile(file) {
+  showLoading(true);
+  fileName = file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, {type:'array', cellDates:false});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(ws, {defval:''});
+      processData(json);
+    } catch(err) { alert('Error reading file: '+err.message); showLoading(false); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ===== COLUMN DETECTION =====
+function detectColumns(sample) {
+  const keys = Object.keys(sample);
+  const find = (...terms) => keys.find(k => terms.some(t => k.toLowerCase().includes(t.toLowerCase())));
+  return {
+    date: find('date','dt'),
+    site: find('site','location','branch'),
+    category: find('category','cat','type','head'),
+    amount: find('expense','amount','amt','cost','value','total'),
+    remark: find('remark','note','desc','narration'),
+    party: find('party','vendor','supplier','name'),
+    member: find('member','person','user','employee'),
+  };
+}
+
+// ===== PROCESS DATA =====
+function processData(json) {
+  if (!json.length) { alert('No data found in file.'); showLoading(false); return; }
+  const cols = detectColumns(json[0]);
+
+  rawData = json.map(r => ({
+    date: parseDate(r[cols.date]),
+    dateStr: String(r[cols.date]||''),
+    site: String(r[cols.site]||'Unknown').trim(),
+    category: String(r[cols.category]||'Unknown').trim(),
+    amount: parseFloat(r[cols.amount])||0,
+    remark: String(r[cols.remark]||''),
+    party: String(r[cols.party]||''),
+    member: String(r[cols.member]||''),
+  })).filter(r => r.amount > 0);
+
+  populateFilters();
+  applyFilters();
+  document.getElementById('file-name-badge').textContent = fileName;
+  document.getElementById('upload-screen').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  showLoading(false);
+}
+
+// ===== FILTERS =====
+function populateFilters() {
+  const sites = [...new Set(rawData.map(r=>r.site))].sort();
+  const cats = [...new Set(rawData.map(r=>r.category))].sort();
+  const months = [...new Set(rawData.filter(r=>r.date).map(r=>monthKey(r.date)))].sort();
+
+  const fSite = document.getElementById('f-site');
+  const fCat = document.getElementById('f-cat');
+  const fMonth = document.getElementById('f-month');
+
+  fSite.innerHTML = '<option value="">All Sites</option>' + sites.map(s=>`<option value="${s}">${s}</option>`).join('');
+  fCat.innerHTML = '<option value="">All Categories</option>' + cats.map(c=>`<option value="${c}">${c}</option>`).join('');
+  fMonth.innerHTML = '<option value="">All Months</option>' + months.map(m=>{
+    const [y,mo] = m.split('-');
+    const lbl = new Date(+y,+mo-1,1).toLocaleString('default',{month:'short',year:'numeric'});
+    return `<option value="${m}">${lbl}</option>`;
+  }).join('');
+}
+
+function applyFilters() {
+  const site = document.getElementById('f-site').value;
+  const cat = document.getElementById('f-cat').value;
+  const month = document.getElementById('f-month').value;
+
+  filteredData = rawData.filter(r => {
+    if (site && r.site !== site) return false;
+    if (cat && r.category !== cat) return false;
+    if (month && r.date && monthKey(r.date) !== month) return false;
+    return true;
+  });
+
+  renderDashboard();
+}
+
+function resetFilters() {
+  document.getElementById('f-site').value = '';
+  document.getElementById('f-cat').value = '';
+  document.getElementById('f-month').value = '';
+  applyFilters();
+}
+
+// ===== RENDER =====
+function renderDashboard() {
+  renderKPIs();
+  renderInsights();
+  renderCharts();
+  renderTables();
+}
+
+// ===== KPIs =====
+function renderKPIs() {
+  const data = filteredData;
+  const total = data.reduce((s,r)=>s+r.amount,0);
+  const dates = data.filter(r=>r.date).map(r=>r.date).sort((a,b)=>b-a);
+  const lastDate = dates[0] ? dates[0].toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+  const records = data.length;
+  const catTotals = groupBy(data,'category','amount');
+  const topCat = Object.entries(catTotals).sort((a,b)=>b[1]-a[1])[0];
+
+  document.getElementById('kpi-total').textContent = '₹' + formatNum(total);
+  document.getElementById('kpi-total-sub').textContent = formatCurrency(total) + ' total';
+  document.getElementById('kpi-last-date').textContent = lastDate;
+  const days = dates.length ? `${[...new Set(dates.map(d=>d.toDateString()))].length} active days` : '';
+  document.getElementById('kpi-last-date-sub').textContent = days;
+  document.getElementById('kpi-records').textContent = records.toLocaleString();
+  const avgPerTx = records ? (total/records).toFixed(0) : 0;
+  document.getElementById('kpi-records-sub').textContent = `Avg ₹${Number(avgPerTx).toLocaleString('en-IN')} per tx`;
+  document.getElementById('kpi-top-cat').textContent = topCat ? topCat[0] : '—';
+  document.getElementById('kpi-top-cat-sub').textContent = topCat ? formatCurrency(topCat[1]) : '';
+}
+
+// ===== INSIGHTS =====
+function renderInsights() {
+  const data = filteredData;
+  if (!data.length) { document.getElementById('insights-grid').innerHTML = '<p style="color:var(--muted);font-size:.9rem">No data matching current filters.</p>'; return; }
+
+  const total = data.reduce((s,r)=>s+r.amount,0);
+  const siteTotals = groupBy(data,'site','amount');
+  const catTotals = groupBy(data,'category','amount');
+  const dayTotals = {};
+  data.forEach(r=>{ if(r.date){ const k=r.date.toDateString(); dayTotals[k]=(dayTotals[k]||0)+r.amount; }});
+
+  const topSite = Object.entries(siteTotals).sort((a,b)=>b[1]-a[1])[0];
+  const topCat = Object.entries(catTotals).sort((a,b)=>b[1]-a[1])[0];
+  const topDay = Object.entries(dayTotals).sort((a,b)=>b[1]-a[1])[0];
+  const catFreq = data.reduce((acc,r)=>{ acc[r.category]=(acc[r.category]||0)+1; return acc; },{});
+  const topFreqCat = Object.entries(catFreq).sort((a,b)=>b[1]-a[1])[0];
+
+  const avgDay = Object.values(dayTotals).reduce((s,v)=>s+v,0) / (Object.keys(dayTotals).length || 1);
+  const spikeDay = Object.entries(dayTotals).find(([,v])=>v > avgDay*1.8);
+
+  const insights = [
+    { icon:'🏗', text:`<strong>${topSite?.[0]}</strong> is the highest spending site with <strong>${formatCurrency(topSite?.[1]||0)}</strong> (${((topSite?.[1]||0)/total*100).toFixed(1)}% of total).` },
+    { icon:'🏷', text:`<strong>${topCat?.[0]}</strong> is the costliest category at <strong>${formatCurrency(topCat?.[1]||0)}</strong>.` },
+    { icon:'🔁', text:`<strong>${topFreqCat?.[0]}</strong> is the most frequently used category with <strong>${topFreqCat?.[1]||0} transactions</strong>.` },
+    { icon:'📆', text:`Highest single-day spend was on <strong>${topDay?.[0]}</strong> — <strong>${formatCurrency(topDay?.[1]||0)}</strong>.` },
+    spikeDay ? { icon:'⚠️', text:`Unusual spike detected on <strong>${spikeDay[0]}</strong> — <strong>${formatCurrency(spikeDay[1])}</strong> (${((spikeDay[1]/avgDay-1)*100).toFixed(0)}% above average).` }
+              : { icon:'✅', text:`No unusual expense spikes detected. Average daily spend is <strong>${formatCurrency(Math.round(avgDay))}</strong>.` },
+    { icon:'📊', text:`<strong>${Object.keys(catTotals).length} categories</strong> and <strong>${Object.keys(siteTotals).length} sites</strong> recorded in this period.` },
+  ];
+
+  document.getElementById('insights-grid').innerHTML = insights.map(i=>
+    `<div class="insight-item"><span class="insight-icon">${i.icon}</span><div class="insight-text">${i.text}</div></div>`
+  ).join('');
+}
+
+// ===== CHARTS =====
+function destroyChart(id) { if(charts[id]){ charts[id].destroy(); delete charts[id]; } }
+
+function makeBarChart(id, labels, values, label='Expense') {
+  destroyChart(id);
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label, data: values,
+        backgroundColor: values.map((_,i)=>PALETTE[i%PALETTE.length]+'cc'),
+        borderColor: values.map((_,i)=>PALETTE[i%PALETTE.length]),
+        borderWidth: 1, borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { ...CHART_DEFAULTS.scales }
+    }
+  });
+}
+
+function makePieChart(id, labels, values) {
+  destroyChart(id);
+  const ctx = document.getElementById(id).getContext('2d');
+  const top = labels.slice(0,12), topV = values.slice(0,12);
+  if(labels.length>12){ top.push('Others'); topV.push(values.slice(12).reduce((s,v)=>s+v,0)); }
+  charts[id] = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: top,
+      datasets: [{ data: topV, backgroundColor: PALETTE.slice(0,top.length).map(c=>c+'cc'), borderColor: PALETTE.slice(0,top.length), borderWidth: 1 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '55%',
+      plugins: {
+        legend: { position: 'right', labels: { color: '#8892a4', font: { size: 10 }, boxWidth: 12 } },
+        tooltip: { callbacks: { label: c => ` ${c.label}: ${formatCurrency(c.raw)} (${((c.raw/topV.reduce((a,b)=>a+b,0))*100).toFixed(1)}%)` } }
+      }
+    }
+  });
+}
+
+function makeLineChart(id, labels, values) {
+  destroyChart(id);
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Daily Expense', data: values,
+        borderColor: '#4f8ef7', backgroundColor: 'rgba(79,142,247,0.1)',
+        pointBackgroundColor: '#4f8ef7', pointRadius: 4, pointHoverRadius: 6,
+        fill: true, tension: 0.4, borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { ...CHART_DEFAULTS.scales }
+    }
+  });
+}
+
+function makeGroupedBar(id, labels, datasets) {
+  destroyChart(id);
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#8892a4', font: { size: 10 } } } },
+      scales: { ...CHART_DEFAULTS.scales }
+    }
+  });
+}
+
+function renderCharts() {
+  const data = filteredData;
+
+  // Site bar
+  const siteTotals = groupBy(data,'site','amount');
+  const sortedSites = Object.entries(siteTotals).sort((a,b)=>b[1]-a[1]);
+  makeBarChart('chart-site', sortedSites.map(r=>r[0]), sortedSites.map(r=>r[1]), 'Expense');
+
+  // Category pie
+  const catTotals = groupBy(data,'category','amount');
+  const sortedCats = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]);
+  makePieChart('chart-cat', sortedCats.map(r=>r[0]), sortedCats.map(r=>r[1]));
+
+  // Daily line
+  const dayTotals = {};
+  data.filter(r=>r.date).forEach(r=>{
+    const k = r.date.toLocaleDateString('en-IN',{day:'2-digit',month:'short'});
+    const sortKey = r.date.getTime();
+    if (!dayTotals[k] || sortKey < dayTotals[k].sortKey) dayTotals[k] = { val: 0, sortKey };
+    dayTotals[k].val += r.amount;
+  });
+  // sort by actual date
+  const dayEntries = data.filter(r=>r.date).reduce((acc,r)=>{
+    const k = r.date.toLocaleDateString('en-IN',{day:'2-digit',month:'short'});
+    if (!acc[k]) acc[k] = { val: 0, ts: r.date.getTime() };
+    acc[k].val += r.amount;
+    return acc;
+  },{});
+  const sortedDays = Object.entries(dayEntries).sort((a,b)=>a[1].ts-b[1].ts);
+  makeLineChart('chart-daily', sortedDays.map(r=>r[0]), sortedDays.map(r=>r[1].val));
+
+  // Monthly column
+  const monthTotals = {};
+  data.filter(r=>r.date).forEach(r=>{
+    const k = monthKey(r.date);
+    monthTotals[k] = (monthTotals[k]||0) + r.amount;
+  });
+  const sortedMonths = Object.entries(monthTotals).sort((a,b)=>a[0].localeCompare(b[0]));
+  const monthLabels = sortedMonths.map(([k])=>{ const [y,m]=k.split('-'); return new Date(+y,+m-1,1).toLocaleString('default',{month:'short',year:'2-digit'}); });
+  makeBarChart('chart-monthly', monthLabels, sortedMonths.map(r=>r[1]), 'Monthly Total');
+
+  // Monthly comparison
+  renderMonthComparison(data);
+}
+
+function renderMonthComparison(data) {
+  // Get all months sorted desc
+  const monthMap = {};
+  data.filter(r=>r.date).forEach(r=>{
+    const k = monthKey(r.date);
+    if (!monthMap[k]) monthMap[k] = { site:{}, cat:{} };
+    monthMap[k].site[r.site] = (monthMap[k].site[r.site]||0)+r.amount;
+    monthMap[k].cat[r.category] = (monthMap[k].cat[r.category]||0)+r.amount;
+  });
+
+  const allMonths = Object.keys(monthMap).sort();
+  if (allMonths.length < 2) {
+    // Single month — show site breakdown for that month
+    const m = allMonths[0];
+    if (!m) { destroyChart('chart-compare'); return; }
+    const sites = Object.entries(monthMap[m].site).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    makeBarChart('chart-compare', sites.map(r=>r[0]), sites.map(r=>r[1]), 'Expense');
+    return;
+  }
+
+  const lastMonths = allMonths.slice(-4);
+  const monthDisplayLabels = lastMonths.map(k=>{ const [y,mo]=k.split('-'); return new Date(+y,+mo-1,1).toLocaleString('default',{month:'short',year:'2-digit'}); });
+
+  // Get top 5 sites across these months
+  const topSites = Object.entries(
+    lastMonths.reduce((acc,m)=>{ Object.entries(monthMap[m]?.site||{}).forEach(([s,v])=>{ acc[s]=(acc[s]||0)+v; }); return acc; },{})
+  ).sort((a,b)=>b[1]-a[1]).slice(0,5).map(r=>r[0]);
+
+  const datasets = topSites.map((site,i)=>({
+    label: site,
+    data: lastMonths.map(m=>(monthMap[m]?.site[site]||0)),
+    backgroundColor: PALETTE[i]+'cc',
+    borderColor: PALETTE[i],
+    borderWidth: 1, borderRadius: 4,
+  }));
+
+  makeGroupedBar('chart-compare', monthDisplayLabels, datasets);
+}
+
+// ===== TABLES =====
+function renderTables() {
+  const data = filteredData;
+  const total = data.reduce((s,r)=>s+r.amount,0)||1;
+
+  // Site table
+  const siteTotals = Object.entries(groupBy(data,'site','amount')).sort((a,b)=>b[1]-a[1]);
+  document.querySelector('#tbl-site tbody').innerHTML = siteTotals.map(([site,amt],i)=>`
+    <tr>
+      <td><span class="rank-badge ${i<3?'rank-'+(i+1):''}">${i+1}</span></td>
+      <td>${site}</td>
+      <td class="td-right ${i===0?'td-highlight':''}">${formatCurrency(amt)}</td>
+      <td class="td-right" style="color:var(--muted)">${(amt/total*100).toFixed(1)}%</td>
+    </tr>`).join('');
+
+  // Cat table
+  const catTotals = Object.entries(groupBy(data,'category','amount')).sort((a,b)=>b[1]-a[1]);
+  document.querySelector('#tbl-cat tbody').innerHTML = catTotals.map(([cat,amt],i)=>`
+    <tr>
+      <td><span class="rank-badge ${i<3?'rank-'+(i+1):''}">${i+1}</span></td>
+      <td>${cat}</td>
+      <td class="td-right ${i===0?'td-highlight':''}">${formatCurrency(amt)}</td>
+      <td class="td-right" style="color:var(--muted)">${(amt/total*100).toFixed(1)}%</td>
+    </tr>`).join('');
+
+  // Monthly table
+  const monthTotals = {};
+  const monthCount = {};
+  data.filter(r=>r.date).forEach(r=>{
+    const k = monthKey(r.date);
+    monthTotals[k] = (monthTotals[k]||0)+r.amount;
+    monthCount[k] = (monthCount[k]||0)+1;
+  });
+  const sortedM = Object.entries(monthTotals).sort((a,b)=>b[0].localeCompare(a[0]));
+  const maxMth = sortedM[0]?.[1]||1;
+  document.querySelector('#tbl-month tbody').innerHTML = sortedM.map(([k,amt])=>{
+    const [y,mo]=k.split('-');
+    const lbl=new Date(+y,+mo-1,1).toLocaleString('default',{month:'short',year:'numeric'});
+    return `<tr>
+      <td>${lbl}</td>
+      <td class="td-right" style="color:var(--muted)">${monthCount[k]}</td>
+      <td class="td-right ${amt===maxMth?'td-highlight':''}">${formatCurrency(amt)}</td>
+    </tr>`;
+  }).join('');
+}
+</script>
+</body>
+</html>
